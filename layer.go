@@ -51,6 +51,18 @@ func (l *Layer) DrawImage(src image.Image, x, y int) {
 	draw.Draw(l.Image(), image.Rect(x, y, x+src.Bounds().Dx(), y+src.Bounds().Dy()), src, src.Bounds().Min, draw.Over)
 }
 
+func ScaleLayer(src *Layer, scale float64) *Layer {
+	if scale >= 0.999 {
+		return src
+	}
+	w := int(math.Ceil(float64(src.Width()) * scale))
+	h := int(math.Ceil(float64(src.Height()) * scale))
+	out := NewLayer(w, h)
+	out.ctx.Scale(scale, scale)
+	out.ctx.DrawImage(src.Image(), 0, 0)
+	return out
+}
+
 func (l *Layer) Polygon(points []Vec3, c color.Color, fill bool, stroke bool) {
 	if len(points) == 0 {
 		return
@@ -60,6 +72,40 @@ func (l *Layer) Polygon(points []Vec3, c color.Color, fill bool, stroke bool) {
 	for _, p := range points[1:] {
 		l.ctx.LineTo(p.X, p.Y)
 	}
+	l.ctx.SetColor(c)
+	if fill && stroke {
+		l.ctx.FillPreserve()
+		l.ctx.Stroke()
+		return
+	}
+	if fill {
+		l.ctx.Fill()
+		return
+	}
+	if stroke {
+		l.ctx.Stroke()
+	}
+}
+
+func (l *Layer) Polyline(points []Vec3, c color.Color, width float64) {
+	if len(points) == 0 {
+		return
+	}
+	l.ctx.NewSubPath()
+	l.ctx.MoveTo(points[0].X, points[0].Y)
+	for _, p := range points[1:] {
+		l.ctx.LineTo(p.X, p.Y)
+	}
+	l.ctx.SetLineWidth(width)
+	l.ctx.SetColor(c)
+	l.ctx.Stroke()
+}
+
+func (l *Layer) Circle(x, y, r float64, c color.Color, fill bool, stroke bool) {
+	if r <= 0 {
+		return
+	}
+	l.ctx.DrawCircle(x, y, r)
 	l.ctx.SetColor(c)
 	if fill && stroke {
 		l.ctx.FillPreserve()

@@ -103,24 +103,10 @@ func (g *Generator) woody(ctx *Layer, xof, yof float64, par Params) {
 				hr := V(g.rng.Range(-1, 1)*pi, g.rng.Range(-1, 1)*pi, 0)
 				pedicel := g.stem(lay0, pt.X, pt.Y, hr, par.PedicelLength, 40,
 					func(x float64) float64 { return math.Sin(x*pi)*x*2 + 1 },
-					ColorRange{Min: HSVA{50, 1, 0.9, 1}, Max: HSVA{50, 1, 0.9, 1}},
+					ColorRange{Min: HSVA{82, 0.35, 0.48, 1}, Max: HSVA{104, 0.42, 0.58, 1}},
 					func(float64) Vec3 { return V(0, 0, 0) })
-				op := g.rng.Float64()
-				hhr := grot(pedicel, -1)
 				end := pedicel[len(pedicel)-1]
-				for k := 0; k < par.FlowerPetal; k++ {
-					rot := V(hhr.X, hhr.Y, hhr.Z+float64(k)/float64(par.FlowerPetal)*pi*2)
-					g.leaf(lay1, pt.X+end.X, pt.Y+end.Y, rot,
-						par.FlowerLength*g.rng.Range(0.7, 1.3), 40,
-						func(x float64) float64 { return par.FlowerShape(x) * par.FlowerWidth },
-						LeafType{}, true, par.FlowerColor, par.FlowerColorCurve,
-						func(x float64) Vec3 { return V(par.FlowerOpenCurve(x, op), 0, 0) })
-					g.leaf(lay1, pt.X+end.X, pt.Y+end.Y, rot,
-						par.InnerLength*g.rng.Range(0.8, 1.2), 40,
-						func(x float64) float64 { return math.Sin(x*pi) * 4 },
-						LeafType{}, true, par.InnerColor, func(x float64) float64 { return x },
-						func(x float64) Vec3 { return V(par.FlowerOpenCurve(x, op), 0, 0) })
-				}
+				g.flowerHead(lay1, pt.X+end.X, pt.Y+end.Y, g.rng.Range(0, 2*pi), par, g.rng.Range(0.78, 1.16))
 			}
 			_ = j
 		}
@@ -142,7 +128,7 @@ func (g *Generator) herbal(ctx *Layer, xof, yof float64, par Params) {
 			func(x float64) float64 {
 				return par.StemWidth * (math.Pow(math.Sin(x*pi/2+pi/2), 0.5)*g.noise.Noise(x*10)*0.5 + 0.5)
 			},
-			ColorRange{Min: HSVA{250, 0.2, 0.4, 1}, Max: HSVA{250, 0.3, 0.6, 1}},
+			ColorRange{Min: HSVA{88, 0.3, 0.36, 1}, Max: HSVA{122, 0.42, 0.54, 1}},
 			func(x float64) Vec3 {
 				return V(
 					mapVal(g.noise.Noise(x, float64(branchIndex)), 0, 1, -1, 1)*x*par.StemBend,
@@ -175,7 +161,7 @@ func (g *Generator) herbal(ctx *Layer, xof, yof float64, par Params) {
 		if par.SheathLength != 0 {
 			g.stem(lay0, x0+tip.X, y0+tip.Y, hr, par.SheathLength, 40,
 				func(x float64) float64 { return par.SheathWidth * (math.Pow(math.Sin(x*pi), 2) - x*0.5 + 0.5) },
-				ColorRange{Min: HSVA{60, 0.3, 0.9, 1}, Max: HSVA{60, 0.3, 0.9, 1}},
+				ColorRange{Min: HSVA{72, 0.22, 0.62, 1}, Max: HSVA{92, 0.32, 0.72, 1}},
 				func(float64) Vec3 { return V(0, 0, 0) })
 		}
 		shoots := int(math.Max(1, par.ShootCount*g.rng.Range(0.5, 1.5)))
@@ -184,7 +170,7 @@ func (g *Generator) herbal(ctx *Layer, xof, yof float64, par Params) {
 			shoot := g.stem(lay0, x0+tip.X, y0+tip.Y, hr,
 				par.ShootLength*g.rng.Range(0.5, 1.5), 40,
 				func(float64) float64 { return 2 },
-				ColorRange{Min: HSVA{70, 0.2, 0.9, 1}, Max: HSVA{70, 0.2, 0.9, 1}},
+				ColorRange{Min: HSVA{82, 0.24, 0.54, 1}, Max: HSVA{106, 0.38, 0.68, 1}},
 				func(x float64) Vec3 {
 					return V(
 						mapVal(g.noise.Noise(x, float64(shootIndex)), 0, 1, -1, 1)*x*10,
@@ -192,22 +178,8 @@ func (g *Generator) herbal(ctx *Layer, xof, yof float64, par Params) {
 						mapVal(g.noise.Noise(x, float64(shootIndex)+pi), 0, 1, -1, 1)*x*10,
 					)
 				})
-			op := g.rng.Float64()
-			hhr := V(g.rng.Range(-1, 1)*pi, g.rng.Range(-1, 1)*pi, g.rng.Range(-1, 1)*pi)
 			end := shoot[len(shoot)-1]
-			for k := 0; k < par.FlowerPetal; k++ {
-				rot := V(hhr.X, hhr.Y, hhr.Z+float64(k)/float64(par.FlowerPetal)*pi*2)
-				g.leaf(lay1, x0+tip.X+end.X, y0+tip.Y+end.Y, rot,
-					par.FlowerLength*g.rng.Range(0.7, 1.3)*1.5, 40,
-					func(x float64) float64 { return 1.5 * par.FlowerShape(x) * par.FlowerWidth },
-					LeafType{}, true, par.FlowerColor, par.FlowerColorCurve,
-					func(x float64) Vec3 { return V(par.FlowerOpenCurve(x, op), 0, 0) })
-				g.leaf(lay1, x0+tip.X+end.X, y0+tip.Y+end.Y, rot,
-					par.InnerLength*g.rng.Range(0.8, 1.2), 40,
-					func(x float64) float64 { return math.Sin(x*pi) * 4 },
-					LeafType{}, true, par.InnerColor, func(x float64) float64 { return x },
-					func(x float64) Vec3 { return V(par.FlowerOpenCurve(x, op), 0, 0) })
-			}
+			g.flowerHead(lay1, x0+tip.X+end.X, y0+tip.Y+end.Y, g.rng.Range(0, 2*pi), par, g.rng.Range(0.9, 1.35))
 		}
 	}
 
@@ -235,11 +207,24 @@ func (g *Generator) finishPlant(ctx, lay0, lay1 *Layer, xof, yof float64) {
 	g.wispy(lay0)
 	g.wispy(lay1)
 
-	b1 := lay0.Bound()
-	b2 := lay1.Bound()
-	xmin := math.Min(float64(b1.XMin), float64(b2.XMin))
-	xmax := math.Max(float64(b1.XMax), float64(b2.XMax))
-	ymax := math.Max(float64(b1.YMax), float64(b2.YMax))
+	b := unionBounds(lay0.Bound(), lay1.Bound())
+	xmin := float64(b.XMin)
+	xmax := float64(b.XMax)
+	ymin := float64(b.YMin)
+	ymax := float64(b.YMax)
+
+	plantW := xmax - xmin
+	plantH := ymax - ymin
+	scale := math.Min(1, math.Min(480/math.Max(plantW, 1), 500/math.Max(plantH, 1)))
+	if scale < 0.999 {
+		lay0 = ScaleLayer(lay0, scale)
+		lay1 = ScaleLayer(lay1, scale)
+		b = unionBounds(lay0.Bound(), lay1.Bound())
+		xmin = float64(b.XMin)
+		xmax = float64(b.XMax)
+		ymax = float64(b.YMax)
+	}
+
 	xref := xof - (xmin+xmax)/2
 	yref := yof - ymax
 	BlitMultiply(ctx, lay0, xref, yref)
@@ -254,9 +239,37 @@ func (g *Generator) wispy(layer *Layer) {
 			R: r,
 			G: uint8(clamp(float64(gr)*mapVal(m, 0, 1, 0.95, 1), 0, 255)),
 			B: uint8(clamp(float64(b)*mapVal(m, 0, 1, 0.9, 1), 0, 255)),
-			A: uint8(clamp(float64(a)*mapVal(n, 0, 1, 0.5, 1), 0, 255)),
+			A: uint8(clamp(float64(a)*mapVal(n, 0, 1, 0.68, 1), 0, 255)),
 		}
 	})
+}
+
+func unionBounds(bounds ...Bounds) Bounds {
+	out := Bounds{}
+	found := false
+	for _, b := range bounds {
+		if b.XMin == 0 && b.XMax == 0 && b.YMin == 0 && b.YMax == 0 {
+			continue
+		}
+		if !found {
+			out = b
+			found = true
+			continue
+		}
+		if b.XMin < out.XMin {
+			out.XMin = b.XMin
+		}
+		if b.XMax > out.XMax {
+			out.XMax = b.XMax
+		}
+		if b.YMin < out.YMin {
+			out.YMin = b.YMin
+		}
+		if b.YMax > out.YMax {
+			out.YMax = b.YMax
+		}
+	}
+	return out
 }
 
 func (g *Generator) fade(layer *Layer) {

@@ -41,6 +41,17 @@ func clamp(v, min, max float64) float64 {
 	return v
 }
 
+func smoothstep(edge0, edge1, x float64) float64 {
+	if edge0 == edge1 {
+		if x < edge0 {
+			return 0
+		}
+		return 1
+	}
+	t := clamp((x-edge0)/(edge1-edge0), 0, 1)
+	return t * t * (3 - 2*t)
+}
+
 func squircle(r, a float64) func(float64) float64 {
 	return func(th float64) float64 {
 		for th > pi/2 {

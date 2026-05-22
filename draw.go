@@ -170,12 +170,13 @@ func (g *Generator) stem(layer *Layer, xof, yof float64, rot Vec3, length float6
 			p1 := left[i].Lerp(right[i], m)
 			p2 := left[i-1].Lerp(right[i-1], n)
 			p3 := left[i].Lerp(right[i], n)
-			lt := n / t
+			lt := clamp(0.75*t+0.25*n, 0, 1)
 			noise := mapVal(g.noise.Noise(t*10, m*10, n*10), 0, 1, 0.5, 1)
+			hueNoise := mapVal(g.noise.Noise(t*6, m*4, n*4, 3), 0, 1, -5, 5)
 			c := hsv(HSVA{
-				H: lerpHue(col.Min.H, col.Max.H, lt) * noise,
-				S: mapVal(lt, 0, 1, col.Max.S, col.Min.S) * noise,
-				V: mapVal(lt, 0, 1, col.Min.V, col.Max.V) * noise,
+				H: lerpHue(col.Min.H, col.Max.H, lt) + hueNoise,
+				S: mapVal(lt, 0, 1, col.Min.S, col.Max.S) * mapVal(noise, 0.5, 1, 0.82, 1.08),
+				V: mapVal(lt, 0, 1, col.Min.V, col.Max.V) * mapVal(noise, 0.5, 1, 0.78, 1.06),
 				A: mapVal(lt, 0, 1, col.Min.A, col.Max.A),
 			})
 			layer.Polygon(offsetPoints([]Vec3{p0, p1, p3, p2}, xof, yof), c, true, true)
