@@ -25,6 +25,14 @@ The output is a PNG image. Omitting `--seed` generates a new random seed.
 ./gononflowers --http 0.0.0.0:8089
 ```
 
+HTTP mode keeps a background buffer of pre-generated random images so low-traffic requests can return immediately. The default buffer size is 10 and can be changed with:
+
+```sh
+./gononflowers --http 0.0.0.0:8089 --http-buffer 20
+```
+
+Set `--http-buffer 0` to disable pre-generation. Requests with an explicit `seed` are generated on demand so they stay reproducible.
+
 Then request:
 
 ```text

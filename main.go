@@ -8,10 +8,11 @@ import (
 )
 
 type cliConfig struct {
-	Output string
-	Seed   string
-	Size   int
-	HTTP   string
+	Output     string
+	Seed       string
+	Size       int
+	HTTP       string
+	HTTPBuffer int
 }
 
 func main() {
@@ -26,7 +27,7 @@ func main() {
 		os.Exit(2)
 	}
 	if cfg.HTTP != "" {
-		if err := RunHTTP(cfg.HTTP, cfg.Size); err != nil {
+		if err := RunHTTPWithBuffer(cfg.HTTP, cfg.Size, cfg.HTTPBuffer); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -51,11 +52,11 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, "Usage: %s output.png [--seed value] [--size px]\n", os.Args[0])
-	fmt.Fprintf(os.Stderr, "       %s --http addr [--size px]\n", os.Args[0])
+	fmt.Fprintf(os.Stderr, "       %s --http addr [--size px] [--http-buffer count]\n", os.Args[0])
 }
 
 func parseCLI(args []string) (cliConfig, error) {
-	cfg := cliConfig{Size: 600}
+	cfg := cliConfig{Size: 600, HTTPBuffer: defaultHTTPBufferSize}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -91,6 +92,22 @@ func parseCLI(args []string) (cliConfig, error) {
 			cfg.HTTP = args[i]
 		case strings.HasPrefix(arg, "--http="):
 			cfg.HTTP = strings.TrimPrefix(arg, "--http=")
+		case arg == "--http-buffer":
+			if i+1 >= len(args) {
+				return cliConfig{}, fmt.Errorf("--http-buffer requires a value")
+			}
+			i++
+			httpBuffer, err := strconv.Atoi(args[i])
+			if err != nil {
+				return cliConfig{}, fmt.Errorf("invalid --http-buffer: %w", err)
+			}
+			cfg.HTTPBuffer = httpBuffer
+		case strings.HasPrefix(arg, "--http-buffer="):
+			httpBuffer, err := strconv.Atoi(strings.TrimPrefix(arg, "--http-buffer="))
+			if err != nil {
+				return cliConfig{}, fmt.Errorf("invalid --http-buffer: %w", err)
+			}
+			cfg.HTTPBuffer = httpBuffer
 		case strings.HasPrefix(arg, "-"):
 			return cliConfig{}, fmt.Errorf("unknown option %s", arg)
 		default:
@@ -103,6 +120,9 @@ func parseCLI(args []string) (cliConfig, error) {
 	if cfg.HTTP != "" {
 		if cfg.Output != "" {
 			return cliConfig{}, fmt.Errorf("output path cannot be used with --http")
+		}
+		if cfg.HTTPBuffer < 0 {
+			return cliConfig{}, fmt.Errorf("--http-buffer cannot be negative")
 		}
 		return cfg, nil
 	}
