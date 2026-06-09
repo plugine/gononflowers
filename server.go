@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"image/png"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -18,6 +22,7 @@ type preparedFlower struct {
 
 type flowerBuffer struct {
 	ch       chan preparedFlower
+	done     chan struct{}
 	generate func() (preparedFlower, error)
 }
 
@@ -26,7 +31,8 @@ func newFlowerBuffer(size int, imageSize int) *flowerBuffer {
 		return nil
 	}
 	buf := &flowerBuffer{
-		ch: make(chan preparedFlower, size),
+		ch:   make(chan preparedFlower, size),
+		done: make(chan struct{}),
 		generate: func() (preparedFlower, error) {
 			return generatePreparedFlower(newRandomSeed(), imageSize)
 		},
@@ -36,14 +42,34 @@ func newFlowerBuffer(size int, imageSize int) *flowerBuffer {
 }
 
 func (b *flowerBuffer) fill() {
+	const (
+		baseBackoff = time.Second
+		maxBackoff  = 30 * time.Second
+	)
+	backoff := baseBackoff
 	for {
 		flower, err := b.generate()
 		if err != nil {
-			log.Printf("failed to pre-generate flower: %v", err)
-			time.Sleep(time.Second)
+			log.Printf("failed to pre-generate flower (retrying in %s): %v", backoff, err)
+			select {
+			case <-b.done:
+				return
+			case <-time.After(backoff):
+			}
+			if backoff < maxBackoff {
+				backoff *= 2
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+			}
 			continue
 		}
-		b.ch <- flower
+		backoff = baseBackoff
+		select {
+		case b.ch <- flower:
+		case <-b.done:
+			return
+		}
 	}
 }
 
@@ -57,6 +83,15 @@ func (b *flowerBuffer) take() (preparedFlower, bool) {
 	default:
 		return preparedFlower{}, false
 	}
+}
+
+// stop signals the fill goroutine to exit. Safe to call on a nil buffer and
+// must be called at most once.
+func (b *flowerBuffer) stop() {
+	if b == nil {
+		return
+	}
+	close(b.done)
 }
 
 func generatePreparedFlower(seed string, size int) (preparedFlower, error) {
@@ -77,6 +112,8 @@ func RunHTTP(addr string, size int) error {
 
 func RunHTTPWithBuffer(addr string, size int, bufferSize int) error {
 	buffer := newFlowerBuffer(bufferSize, size)
+	defer buffer.stop()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/genflower", func(w http.ResponseWriter, r *http.Request) {
 		setImageCORSHeaders(w)
@@ -90,6 +127,16 @@ func RunHTTPWithBuffer(addr string, size int, bufferSize int) error {
 		}
 
 		seed := r.URL.Query().Get("seed")
+
+		// HEAD responses carry no body, so skip generation entirely: there is
+		// no point draining a pre-generated flower (or burning CPU on a fresh
+		// one) only to discard it. The endpoint is non-deterministic, so a
+		// Content-Length here would not predict the matching GET anyway.
+		if r.Method == http.MethodHead {
+			writeImageHeaders(w, seed)
+			return
+		}
+
 		var flower preparedFlower
 		if seed == "" {
 			var ok bool
@@ -112,23 +159,42 @@ func RunHTTPWithBuffer(addr string, size int, bufferSize int) error {
 			}
 		}
 
-		w.Header().Set("Content-Type", "image/png")
+		writeImageHeaders(w, seed)
 		w.Header().Set("Content-Length", strconv.Itoa(len(flower.png)))
-		w.Header().Set("Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
-		w.Header().Set("Pragma", "no-cache")
-		w.Header().Set("Expires", "0")
-		w.Header().Set("X-Flower-Seed", seed)
-		if r.Method == http.MethodHead {
-			return
-		}
 		if _, err := w.Write(flower.png); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	})
 
+	srv := &http.Server{Addr: addr, Handler: mux}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown failed: %v", err)
+		}
+	}()
+
 	println("listening on http://" + addr)
-	return http.ListenAndServe(addr, mux)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		return err
+	}
+	return nil
+}
+
+func writeImageHeaders(w http.ResponseWriter, seed string) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Expires", "0")
+	if seed != "" {
+		w.Header().Set("X-Flower-Seed", seed)
+	}
 }
 
 func setImageCORSHeaders(w http.ResponseWriter) {

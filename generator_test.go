@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"testing"
+	"time"
 )
 
 func TestRandomSeedChanges(t *testing.T) {
@@ -75,5 +76,37 @@ func TestFlowerBufferTake(t *testing.T) {
 	}
 	if got.seed != want.seed || !bytes.Equal(got.png, want.png) {
 		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestFlowerBufferNilSafe(t *testing.T) {
+	var buf *flowerBuffer
+	if _, ok := buf.take(); ok {
+		t.Fatal("nil buffer returned an item")
+	}
+	buf.stop() // must not panic on a nil buffer
+}
+
+func TestFlowerBufferStopUnblocksFill(t *testing.T) {
+	buf := &flowerBuffer{
+		ch:   make(chan preparedFlower), // unbuffered: fill blocks on send
+		done: make(chan struct{}),
+		generate: func() (preparedFlower, error) {
+			return preparedFlower{seed: "x"}, nil
+		},
+	}
+
+	exited := make(chan struct{})
+	go func() {
+		buf.fill()
+		close(exited)
+	}()
+
+	buf.stop()
+
+	select {
+	case <-exited:
+	case <-time.After(2 * time.Second):
+		t.Fatal("fill did not exit after stop")
 	}
 }
